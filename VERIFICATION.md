@@ -2,7 +2,7 @@
 
 We ran these checks on 15 December 2026.
 
-Fourteen unit tests passed.
+Fifteen unit tests passed.
 
 The CPU run read and scored 786,432 vectors.
 It had no errors.
@@ -24,4 +24,8 @@ Fast calls stayed near or below a few microseconds.
 For the GPU guard, the warning logic passed its tests.
 An idle test snapshot stayed quiet.
 A strange test snapshot warned.
-This machine had no GPU, so real GPU work still needs a test.
+This machine had no GPU.
+The guard was later tested on an RTX 4070 Laptop GPU.
+Idle samples stayed quiet.
+A 99% workload warned about high use.
+NVML showed no processes, so hidden busy work now warns too.
