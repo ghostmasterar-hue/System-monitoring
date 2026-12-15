@@ -14,7 +14,7 @@ Each tool must be easy to test.
 - Each feature gets a tag and a release.
 - After 255 small updates, add `0.1.0`.
 - A full new version adds `1.0.0`.
-- Current version: `0.0.7`.
+- Current version: `0.0.8`.
 
 ## Next tools
 
@@ -52,3 +52,28 @@ The syscall latency profiler is done.
 The GPU workload guard is done.
 It was tested on a real RTX 4070 Laptop GPU.
 Idle samples stayed quiet. A 99% workload warned.
+
+## More tools
+
+### 4. File integrity monitor
+
+Done in `0.0.8`.
+Test: a changed file must warn. A clean file must not.
+
+### 5. Network connection guard
+
+List open network connections.
+Warn about strange listening ports.
+
+- Branch: `network-connection-guard`
+- First commit: `Add network connection guard`
+- Test: a test listener must be seen.
+
+### 6. Kernel module watch
+
+List loaded kernel modules.
+Warn when the list changes.
+
+- Branch: `kernel-module-watch`
+- First commit: `Add kernel module watch`
+- Test: a changed list must warn.

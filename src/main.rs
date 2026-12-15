@@ -1,4 +1,5 @@
 mod cpu;
+mod file_integrity;
 mod cuda;
 mod gpu_guard;
 mod integrity;
@@ -516,6 +517,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         std::process::exit(gpu_guard::run(samples, interval_ms, &allowed));
+    }
+    if raw_args.first().map(|arg| arg == "--file-integrity").unwrap_or(false) {
+        // --file-integrity init BASELINE FILE...
+        // --file-integrity check BASELINE
+        let action = raw_args.get(1).map(|arg| arg.as_str()).unwrap_or("");
+        let Some(baseline) = raw_args.get(2) else {
+            return Err("--file-integrity needs init or check and a baseline file".into());
+        };
+        let code = match action {
+            "init" => file_integrity::init(
+                std::path::Path::new(baseline),
+                &raw_args[3..],
+            ),
+            "check" => file_integrity::check(std::path::Path::new(baseline)),
+            _ => return Err("--file-integrity needs init or check".into()),
+        };
+        std::process::exit(code);
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
