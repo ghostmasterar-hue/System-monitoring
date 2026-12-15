@@ -2,7 +2,7 @@
 
 We ran these checks on 15 December 2026.
 
-Ten unit tests passed.
+Twelve unit tests passed.
 
 The CPU run read and scored 786,432 vectors.
 It had no errors.
@@ -17,3 +17,6 @@ The reader used `pread` instead.
 
 For process integrity, a clean `sleep` process had no warnings.
 A test process with writable executable memory and `LD_PRELOAD` set warned.
+
+For system call latency, a 1 ms sleep measured about 1.08 ms at p50.
+Fast calls stayed near or below a few microseconds.

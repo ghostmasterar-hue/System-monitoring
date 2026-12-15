@@ -1,6 +1,7 @@
 mod cpu;
 mod cuda;
 mod integrity;
+mod syscall_latency;
 
 use cpu::{AffinityMode, AffinityPlan, CpuMonitor};
 use cuda::CudaEngine;
@@ -477,6 +478,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         std::process::exit(integrity::run(only_pid));
+    }
+    if raw_args.iter().any(|arg| arg == "--syscall-latency") {
+        let mut iterations = 10_000usize;
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            if arg == "--iterations" {
+                iterations = iter
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or("--iterations needs a number")?;
+            } else if arg != "--syscall-latency" {
+                return Err(format!("unknown syscall latency argument: {arg}").into());
+            }
+        }
+        std::process::exit(syscall_latency::run(iterations));
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;

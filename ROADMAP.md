@@ -14,7 +14,7 @@ Each tool must be easy to test.
 - Each feature gets a tag and a release.
 - After 255 small updates, add `0.1.0`.
 - A full new version adds `1.0.0`.
-- Current version: `0.0.4`.
+- Current version: `0.0.5`.
 
 ## Next tools
 
@@ -48,4 +48,5 @@ Warn about strange processes, memory growth, heat, or power use.
 ## Order
 
 The process integrity monitor is done.
-Next is the syscall latency profiler.
+The syscall latency profiler is done.
+Next is the GPU workload guard.
