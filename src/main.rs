@@ -1,5 +1,6 @@
 mod cpu;
 mod cuda;
+mod gpu_guard;
 mod integrity;
 mod syscall_latency;
 
@@ -493,6 +494,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         std::process::exit(syscall_latency::run(iterations));
+    }
+    if raw_args.iter().any(|arg| arg == "--gpu-guard") {
+        let mut samples = 5usize;
+        let mut interval_ms = 1000u64;
+        let mut allowed = Vec::new();
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            match arg.as_str() {
+                "--gpu-guard" => {}
+                "--samples" => {
+                    samples = iter.next().and_then(|v| v.parse().ok()).ok_or("--samples needs a number")?;
+                }
+                "--interval-ms" => {
+                    interval_ms = iter.next().and_then(|v| v.parse().ok()).ok_or("--interval-ms needs a number")?;
+                }
+                "--allow" => {
+                    allowed.push(iter.next().ok_or("--allow needs a name")?.clone());
+                }
+                other => return Err(format!("unknown gpu guard argument: {other}").into()),
+            }
+        }
+        std::process::exit(gpu_guard::run(samples, interval_ms, &allowed));
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;

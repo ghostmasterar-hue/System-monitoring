@@ -69,6 +69,18 @@ It times a few common system calls.
 The slowest calls come first.
 A 1 ms sleep is included, so the slow end is easy to check.
 
+## GPU guard
+
+```bash
+cargo run --release -- --gpu-guard --samples 10
+```
+
+Only allow known process names:
+
+```bash
+cargo run --release -- --gpu-guard --allow python3
+```
+
 ## Reports
 
 The program prints JSON lines.

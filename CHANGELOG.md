@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.6
+
+Added a GPU workload guard.
+It warns about high use, heat, fast memory growth, and unknown processes.
+
 ## 0.0.5
 
 Added a system call latency check.
