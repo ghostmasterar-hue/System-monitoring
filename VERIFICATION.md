@@ -2,7 +2,7 @@
 
 We ran these checks on 15 December 2026.
 
-Twelve unit tests passed.
+Fourteen unit tests passed.
 
 The CPU run read and scored 786,432 vectors.
 It had no errors.
@@ -20,3 +20,8 @@ A test process with writable executable memory and `LD_PRELOAD` set warned.
 
 For system call latency, a 1 ms sleep measured about 1.08 ms at p50.
 Fast calls stayed near or below a few microseconds.
+
+For the GPU guard, the warning logic passed its tests.
+An idle test snapshot stayed quiet.
+A strange test snapshot warned.
+This machine had no GPU, so real GPU work still needs a test.
