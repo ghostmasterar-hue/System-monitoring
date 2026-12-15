@@ -14,7 +14,7 @@ Each tool must be easy to test.
 - Each feature gets a tag and a release.
 - After 255 small updates, add `0.1.0`.
 - A full new version adds `1.0.0`.
-- Current version: `0.0.6`.
+- Current version: `0.0.7`.
 
 ## Next tools
 
@@ -50,4 +50,5 @@ Warn about strange processes, memory growth, heat, or power use.
 The process integrity monitor is done.
 The syscall latency profiler is done.
 The GPU workload guard is done.
-It still needs a test on a real GPU.
+It was tested on a real RTX 4070 Laptop GPU.
+Idle samples stayed quiet. A 99% workload warned.

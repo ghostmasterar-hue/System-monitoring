@@ -27,6 +27,10 @@ pub fn evaluate(
     if now.util_pct >= 95 {
         warnings.push(format!("high_gpu_use:{}%", now.util_pct));
     }
+    if now.util_pct >= 50 && now.processes.is_empty() {
+        // Busy GPU, but no owner is visible. That gap is worth a look.
+        warnings.push("gpu_processes_hidden".into());
+    }
     if now.temp_c >= 85 {
         warnings.push(format!("high_gpu_heat:{}C", now.temp_c));
     }
@@ -62,6 +66,8 @@ fn snapshot(nvml: &Nvml) -> Option<(String, Snapshot)> {
     let memory = device.memory_info().ok();
     let mut processes = Vec::new();
     for list in [
+        device.running_compute_processes_v2(),
+        device.running_graphics_processes_v2(),
         device.running_compute_processes(),
         device.running_graphics_processes(),
     ] {
@@ -186,5 +192,21 @@ mod tests {
         assert!(warnings.iter().any(|w| w.starts_with("high_gpu_use")));
         assert!(warnings.iter().any(|w| w.starts_with("high_gpu_heat")));
         assert!(warnings.iter().any(|w| w.starts_with("unknown_gpu_process")));
+    }
+
+    #[test]
+    fn busy_gpu_without_processes_warns() {
+        // Real sample from an RTX 4070 Laptop GPU under load.
+        let now = Snapshot {
+            util_pct: 99,
+            mem_used_bytes: 2_961_084_416,
+            mem_total_bytes: 8_585_740_288,
+            temp_c: 82,
+            power_w: 120.0,
+            processes: vec![],
+        };
+        let warnings = evaluate(&now, None, &[]);
+        assert!(warnings.iter().any(|w| w == "high_gpu_use:99%"));
+        assert!(warnings.iter().any(|w| w == "gpu_processes_hidden"));
     }
 }

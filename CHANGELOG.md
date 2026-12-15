@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.7
+
+The GPU guard now tries the newer process lists first.
+It also warns when the GPU is busy but no process is visible.
+
 ## 0.0.6
 
 Added a GPU workload guard.
