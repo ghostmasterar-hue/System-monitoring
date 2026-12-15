@@ -1,18 +1,20 @@
 //! Minimal CUDA Driver API backend loaded dynamically at runtime.
 //!
-//! The binary therefore still runs on machines without an NVIDIA GPU or CUDA
-//! installation. When `libcuda.so.1` is present, a small PTX kernel computes
-//! one dot-product score per database vector.
+//! The binary still runs without an NVIDIA GPU. When CUDA is present, two
+//! streams and pinned host buffers let one block move through the GPU while
+//! the CPU prepares or collects the other.
 
 use libloading::{Library, Symbol};
 use std::ffi::{c_char, c_uint, c_void, CString};
 use std::ptr;
+use std::slice;
 
 type CuResult = i32;
 type CuDevice = i32;
 type CuContext = *mut c_void;
 type CuModule = *mut c_void;
 type CuFunction = *mut c_void;
+type CuStream = *mut c_void;
 type CuDevicePtr = u64;
 
 type CuInit = unsafe extern "C" fn(c_uint) -> CuResult;
@@ -26,8 +28,14 @@ type CuModuleGetFunction =
     unsafe extern "C" fn(*mut CuFunction, CuModule, *const c_char) -> CuResult;
 type CuMemAlloc = unsafe extern "C" fn(*mut CuDevicePtr, usize) -> CuResult;
 type CuMemFree = unsafe extern "C" fn(CuDevicePtr) -> CuResult;
-type CuMemcpyHtoD = unsafe extern "C" fn(CuDevicePtr, *const c_void, usize) -> CuResult;
-type CuMemcpyDtoH = unsafe extern "C" fn(*mut c_void, CuDevicePtr, usize) -> CuResult;
+type CuMemAllocHost = unsafe extern "C" fn(*mut *mut c_void, usize) -> CuResult;
+type CuMemFreeHost = unsafe extern "C" fn(*mut c_void) -> CuResult;
+type CuMemcpyAsync = unsafe extern "C" fn(CuDevicePtr, *const c_void, usize, CuStream) -> CuResult;
+type CuMemcpyDtoHAsync =
+    unsafe extern "C" fn(*mut c_void, CuDevicePtr, usize, CuStream) -> CuResult;
+type CuStreamCreate = unsafe extern "C" fn(*mut CuStream, c_uint) -> CuResult;
+type CuStreamDestroy = unsafe extern "C" fn(CuStream) -> CuResult;
+type CuStreamSynchronize = unsafe extern "C" fn(CuStream) -> CuResult;
 type CuLaunchKernel = unsafe extern "C" fn(
     CuFunction,
     c_uint,
@@ -37,11 +45,13 @@ type CuLaunchKernel = unsafe extern "C" fn(
     c_uint,
     c_uint,
     c_uint,
-    *mut c_void,
+    CuStream,
     *mut *mut c_void,
     *mut *mut c_void,
 ) -> CuResult;
-type CuCtxSynchronize = unsafe extern "C" fn() -> CuResult;
+
+const CU_CTX_SCHED_BLOCKING_SYNC: c_uint = 4;
+const CU_STREAM_NON_BLOCKING: c_uint = 1;
 
 const PTX: &str = r#"
 .version 7.0
@@ -110,14 +120,40 @@ DONE:
 }
 "#;
 
+
+#[derive(Clone, Copy)]
+struct CudaSlot {
+    stream: CuStream,
+    d_vectors: CuDevicePtr,
+    d_query: CuDevicePtr,
+    d_scores: CuDevicePtr,
+    h_vectors: *mut f32,
+    h_query: *mut f32,
+    h_scores: *mut f32,
+    pending_vectors: Option<usize>,
+}
+
+impl CudaSlot {
+    fn empty() -> Self {
+        Self {
+            stream: ptr::null_mut(),
+            d_vectors: 0,
+            d_query: 0,
+            d_scores: 0,
+            h_vectors: ptr::null_mut(),
+            h_query: ptr::null_mut(),
+            h_scores: ptr::null_mut(),
+            pending_vectors: None,
+        }
+    }
+}
+
 pub struct CudaEngine {
     _library: Library,
     context: CuContext,
     module: CuModule,
     function: CuFunction,
-    d_vectors: CuDevicePtr,
-    d_query: CuDevicePtr,
-    d_scores: CuDevicePtr,
+    slots: [CudaSlot; 2],
     capacity_vectors: usize,
     dim: usize,
 
@@ -126,10 +162,14 @@ pub struct CudaEngine {
     module_unload: CuModuleUnload,
     mem_alloc: CuMemAlloc,
     mem_free: CuMemFree,
-    memcpy_htod: CuMemcpyHtoD,
-    memcpy_dtoh: CuMemcpyDtoH,
+    mem_alloc_host: CuMemAllocHost,
+    mem_free_host: CuMemFreeHost,
+    memcpy_htod_async: CuMemcpyAsync,
+    memcpy_dtoh_async: CuMemcpyDtoHAsync,
+    stream_create: CuStreamCreate,
+    stream_destroy: CuStreamDestroy,
+    stream_synchronize: CuStreamSynchronize,
     launch_kernel: CuLaunchKernel,
-    ctx_synchronize: CuCtxSynchronize,
 }
 
 fn check(operation: &str, result: CuResult) -> Result<(), String> {
@@ -184,16 +224,30 @@ impl CudaEngine {
         let mem_free: CuMemFree = unsafe {
             load_symbol(&library, &[b"cuMemFree_v2\0", b"cuMemFree\0"])?
         };
-        let memcpy_htod: CuMemcpyHtoD = unsafe {
-            load_symbol(&library, &[b"cuMemcpyHtoD_v2\0", b"cuMemcpyHtoD\0"])?
+        let mem_alloc_host: CuMemAllocHost =
+            unsafe { load_symbol(&library, &[b"cuMemAllocHost_v2\0", b"cuMemAllocHost\0"])? };
+        let mem_free_host: CuMemFreeHost =
+            unsafe { load_symbol(&library, &[b"cuMemFreeHost\0"])? };
+        let memcpy_htod_async: CuMemcpyAsync = unsafe {
+            load_symbol(
+                &library,
+                &[b"cuMemcpyHtoDAsync_v2\0", b"cuMemcpyHtoDAsync\0"],
+            )?
         };
-        let memcpy_dtoh: CuMemcpyDtoH = unsafe {
-            load_symbol(&library, &[b"cuMemcpyDtoH_v2\0", b"cuMemcpyDtoH\0"])?
+        let memcpy_dtoh_async: CuMemcpyDtoHAsync = unsafe {
+            load_symbol(
+                &library,
+                &[b"cuMemcpyDtoHAsync_v2\0", b"cuMemcpyDtoHAsync\0"],
+            )?
         };
+        let stream_create: CuStreamCreate =
+            unsafe { load_symbol(&library, &[b"cuStreamCreate\0"])? };
+        let stream_destroy: CuStreamDestroy =
+            unsafe { load_symbol(&library, &[b"cuStreamDestroy_v2\0", b"cuStreamDestroy\0"])? };
+        let stream_synchronize: CuStreamSynchronize =
+            unsafe { load_symbol(&library, &[b"cuStreamSynchronize\0"])? };
         let launch_kernel: CuLaunchKernel =
             unsafe { load_symbol(&library, &[b"cuLaunchKernel\0"])? };
-        let ctx_synchronize: CuCtxSynchronize =
-            unsafe { load_symbol(&library, &[b"cuCtxSynchronize\0"])? };
 
         unsafe {
             check("cuInit", cu_init(0))?;
@@ -202,7 +256,12 @@ impl CudaEngine {
             check("cuDeviceGet", cu_device_get(&mut device, 0))?;
 
             let mut context: CuContext = ptr::null_mut();
-            check("cuCtxCreate", cu_ctx_create(&mut context, 0, device))?;
+            // Blocking synchronization keeps the compute CPU from spinning
+            // while it waits for a stream to finish.
+            check(
+                "cuCtxCreate",
+                cu_ctx_create(&mut context, CU_CTX_SCHED_BLOCKING_SYNC, device),
+            )?;
 
             let ptx = CString::new(PTX).map_err(|e| e.to_string())?;
             let mut module: CuModule = ptr::null_mut();
@@ -230,9 +289,7 @@ impl CudaEngine {
                 context,
                 module,
                 function,
-                d_vectors: 0,
-                d_query: 0,
-                d_scores: 0,
+                slots: [CudaSlot::empty(), CudaSlot::empty()],
                 capacity_vectors: 0,
                 dim,
                 ctx_destroy,
@@ -240,10 +297,14 @@ impl CudaEngine {
                 module_unload,
                 mem_alloc,
                 mem_free,
-                memcpy_htod,
-                memcpy_dtoh,
+                mem_alloc_host,
+                mem_free_host,
+                memcpy_htod_async,
+                memcpy_dtoh_async,
+                stream_create,
+                stream_destroy,
+                stream_synchronize,
                 launch_kernel,
-                ctx_synchronize,
             };
 
             engine.allocate(initial_capacity_vectors.max(1))?;
@@ -251,139 +312,261 @@ impl CudaEngine {
         }
     }
 
-    fn allocate(&mut self, capacity_vectors: usize) -> Result<(), String> {
-        self.free_device_buffers();
+    fn set_current(&self) -> Result<(), String> {
+        unsafe { check("cuCtxSetCurrent", (self.ctx_set_current)(self.context)) }
+    }
 
-        unsafe {
-            check(
-                "cuMemAlloc(vectors)",
-                (self.mem_alloc)(
-                    &mut self.d_vectors,
-                    capacity_vectors * self.dim * size_of::<f32>(),
-                ),
-            )?;
-            check(
-                "cuMemAlloc(query)",
-                (self.mem_alloc)(&mut self.d_query, self.dim * size_of::<f32>()),
-            )?;
-            check(
-                "cuMemAlloc(scores)",
-                (self.mem_alloc)(
-                    &mut self.d_scores,
-                    capacity_vectors * size_of::<f32>(),
-                ),
-            )?;
+    fn allocate(&mut self, capacity_vectors: usize) -> Result<(), String> {
+        self.set_current()?;
+        self.free_slots();
+
+        // Build each slot in place. If an allocation fails, Drop sees every
+        // pointer assigned so far and releases it after synchronizing.
+        for slot in &mut self.slots {
+            unsafe {
+                check(
+                    "cuStreamCreate",
+                    (self.stream_create)(&mut slot.stream, CU_STREAM_NON_BLOCKING),
+                )?;
+                check(
+                    "cuMemAlloc(vectors)",
+                    (self.mem_alloc)(
+                        &mut slot.d_vectors,
+                        capacity_vectors * self.dim * size_of::<f32>(),
+                    ),
+                )?;
+                check(
+                    "cuMemAlloc(query)",
+                    (self.mem_alloc)(&mut slot.d_query, self.dim * size_of::<f32>()),
+                )?;
+                check(
+                    "cuMemAlloc(scores)",
+                    (self.mem_alloc)(
+                        &mut slot.d_scores,
+                        capacity_vectors * size_of::<f32>(),
+                    ),
+                )?;
+
+                let mut host = ptr::null_mut();
+                check(
+                    "cuMemAllocHost(vectors)",
+                    (self.mem_alloc_host)(
+                        &mut host,
+                        capacity_vectors * self.dim * size_of::<f32>(),
+                    ),
+                )?;
+                slot.h_vectors = host.cast();
+
+                host = ptr::null_mut();
+                check(
+                    "cuMemAllocHost(query)",
+                    (self.mem_alloc_host)(&mut host, self.dim * size_of::<f32>()),
+                )?;
+                slot.h_query = host.cast();
+
+                host = ptr::null_mut();
+                check(
+                    "cuMemAllocHost(scores)",
+                    (self.mem_alloc_host)(&mut host, capacity_vectors * size_of::<f32>()),
+                )?;
+                slot.h_scores = host.cast();
+            }
         }
 
         self.capacity_vectors = capacity_vectors;
         Ok(())
     }
 
-    fn free_device_buffers(&mut self) {
+    fn free_slots(&mut self) {
         unsafe {
-            if self.d_vectors != 0 {
-                let _ = (self.mem_free)(self.d_vectors);
-                self.d_vectors = 0;
-            }
-            if self.d_query != 0 {
-                let _ = (self.mem_free)(self.d_query);
-                self.d_query = 0;
-            }
-            if self.d_scores != 0 {
-                let _ = (self.mem_free)(self.d_scores);
-                self.d_scores = 0;
+            for slot in &mut self.slots {
+                if !slot.stream.is_null() {
+                    // Never free pinned or device memory while async work may
+                    // still reference it.
+                    let _ = (self.stream_synchronize)(slot.stream);
+                }
+                if slot.d_vectors != 0 {
+                    let _ = (self.mem_free)(slot.d_vectors);
+                }
+                if slot.d_query != 0 {
+                    let _ = (self.mem_free)(slot.d_query);
+                }
+                if slot.d_scores != 0 {
+                    let _ = (self.mem_free)(slot.d_scores);
+                }
+                if !slot.h_vectors.is_null() {
+                    let _ = (self.mem_free_host)(slot.h_vectors.cast());
+                }
+                if !slot.h_query.is_null() {
+                    let _ = (self.mem_free_host)(slot.h_query.cast());
+                }
+                if !slot.h_scores.is_null() {
+                    let _ = (self.mem_free_host)(slot.h_scores.cast());
+                }
+                if !slot.stream.is_null() {
+                    let _ = (self.stream_destroy)(slot.stream);
+                }
+                *slot = CudaSlot::empty();
             }
         }
         self.capacity_vectors = 0;
     }
 
+    /// Queue one block on a slot without waiting for it. The caller must
+    /// collect the same slot before submitting to it again.
+    pub fn submit(
+        &mut self,
+        slot_index: usize,
+        vectors: &[f32],
+        query: &[f32],
+    ) -> Result<(), String> {
+        assert_eq!(query.len(), self.dim);
+        assert_eq!(vectors.len() % self.dim, 0);
+        let num_vectors = vectors.len() / self.dim;
+
+        if slot_index >= self.slots.len() {
+            return Err(format!("invalid CUDA slot {slot_index}"));
+        }
+        if self.slots[slot_index].pending_vectors.is_some() {
+            return Err(format!("CUDA slot {slot_index} is still pending"));
+        }
+        if num_vectors > self.capacity_vectors {
+            if self.slots.iter().any(|slot| slot.pending_vectors.is_some()) {
+                return Err("CUDA block exceeds slot capacity while work is pending".into());
+            }
+            self.allocate(num_vectors.next_power_of_two())?;
+        }
+
+        self.set_current()?;
+        let slot = &mut self.slots[slot_index];
+
+        unsafe {
+            slice::from_raw_parts_mut(slot.h_vectors, vectors.len()).copy_from_slice(vectors);
+            slice::from_raw_parts_mut(slot.h_query, query.len()).copy_from_slice(query);
+        }
+
+        // Mark pending before enqueueing so an error path synchronizes the
+        // stream before this pinned buffer can be reused.
+        slot.pending_vectors = Some(num_vectors);
+        let result = unsafe {
+            (|| {
+                check(
+                    "cuMemcpyHtoDAsync(vectors)",
+                    (self.memcpy_htod_async)(
+                        slot.d_vectors,
+                        slot.h_vectors.cast(),
+                        vectors.len() * size_of::<f32>(),
+                        slot.stream,
+                    ),
+                )?;
+                check(
+                    "cuMemcpyHtoDAsync(query)",
+                    (self.memcpy_htod_async)(
+                        slot.d_query,
+                        slot.h_query.cast(),
+                        query.len() * size_of::<f32>(),
+                        slot.stream,
+                    ),
+                )?;
+
+                let mut d_vectors = slot.d_vectors;
+                let mut d_query = slot.d_query;
+                let mut d_scores = slot.d_scores;
+                let mut num_vectors_u32 = num_vectors as u32;
+                let mut dim_u32 = self.dim as u32;
+                let mut params: [*mut c_void; 5] = [
+                    (&mut d_vectors as *mut CuDevicePtr).cast(),
+                    (&mut d_query as *mut CuDevicePtr).cast(),
+                    (&mut d_scores as *mut CuDevicePtr).cast(),
+                    (&mut num_vectors_u32 as *mut u32).cast(),
+                    (&mut dim_u32 as *mut u32).cast(),
+                ];
+                let block = 256u32;
+                let grid = (num_vectors as u32).div_ceil(block).max(1);
+
+                check(
+                    "cuLaunchKernel",
+                    (self.launch_kernel)(
+                        self.function,
+                        grid,
+                        1,
+                        1,
+                        block,
+                        1,
+                        1,
+                        0,
+                        slot.stream,
+                        params.as_mut_ptr(),
+                        ptr::null_mut(),
+                    ),
+                )?;
+                check(
+                    "cuMemcpyDtoHAsync(scores)",
+                    (self.memcpy_dtoh_async)(
+                        slot.h_scores.cast(),
+                        slot.d_scores,
+                        num_vectors * size_of::<f32>(),
+                        slot.stream,
+                    ),
+                )
+            })()
+        };
+
+        if let Err(error) = result {
+            unsafe {
+                let _ = (self.stream_synchronize)(slot.stream);
+            }
+            slot.pending_vectors = None;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Wait for one submitted slot and copy its scores out of pinned memory.
+    pub fn collect(&mut self, slot_index: usize, scores: &mut [f32]) -> Result<usize, String> {
+        if slot_index >= self.slots.len() {
+            return Err(format!("invalid CUDA slot {slot_index}"));
+        }
+        let num_vectors = self.slots[slot_index]
+            .pending_vectors
+            .ok_or_else(|| format!("CUDA slot {slot_index} has no pending work"))?;
+        assert!(scores.len() >= num_vectors);
+
+        self.set_current()?;
+        let slot = &mut self.slots[slot_index];
+        let result = unsafe {
+            check(
+                "cuStreamSynchronize",
+                (self.stream_synchronize)(slot.stream),
+            )
+        };
+        slot.pending_vectors = None;
+        result?;
+
+        unsafe {
+            scores[..num_vectors]
+                .copy_from_slice(slice::from_raw_parts(slot.h_scores, num_vectors));
+        }
+        Ok(num_vectors)
+    }
+
+    #[allow(dead_code)]
     pub fn score(
         &mut self,
         vectors: &[f32],
         query: &[f32],
         scores: &mut [f32],
     ) -> Result<(), String> {
-        assert_eq!(query.len(), self.dim);
-        assert_eq!(vectors.len() % self.dim, 0);
-
-        let num_vectors = vectors.len() / self.dim;
-        assert!(scores.len() >= num_vectors);
-
-        if num_vectors > self.capacity_vectors {
-            self.allocate(num_vectors.next_power_of_two())?;
-        }
-
-        unsafe {
-            check("cuCtxSetCurrent", (self.ctx_set_current)(self.context))?;
-            check(
-                "cuMemcpyHtoD(vectors)",
-                (self.memcpy_htod)(
-                    self.d_vectors,
-                    vectors.as_ptr().cast(),
-                    vectors.len() * size_of::<f32>(),
-                ),
-            )?;
-            check(
-                "cuMemcpyHtoD(query)",
-                (self.memcpy_htod)(
-                    self.d_query,
-                    query.as_ptr().cast(),
-                    query.len() * size_of::<f32>(),
-                ),
-            )?;
-
-            let mut d_vectors = self.d_vectors;
-            let mut d_query = self.d_query;
-            let mut d_scores = self.d_scores;
-            let mut num_vectors_u32 = num_vectors as u32;
-            let mut dim_u32 = self.dim as u32;
-
-            let mut params: [*mut c_void; 5] = [
-                (&mut d_vectors as *mut CuDevicePtr).cast(),
-                (&mut d_query as *mut CuDevicePtr).cast(),
-                (&mut d_scores as *mut CuDevicePtr).cast(),
-                (&mut num_vectors_u32 as *mut u32).cast(),
-                (&mut dim_u32 as *mut u32).cast(),
-            ];
-
-            let block = 256u32;
-            let grid = (num_vectors as u32).div_ceil(block).max(1);
-
-            check(
-                "cuLaunchKernel",
-                (self.launch_kernel)(
-                    self.function,
-                    grid,
-                    1,
-                    1,
-                    block,
-                    1,
-                    1,
-                    0,
-                    ptr::null_mut(),
-                    params.as_mut_ptr(),
-                    ptr::null_mut(),
-                ),
-            )?;
-            check("cuCtxSynchronize", (self.ctx_synchronize)())?;
-
-            check(
-                "cuMemcpyDtoH(scores)",
-                (self.memcpy_dtoh)(
-                    scores.as_mut_ptr().cast(),
-                    self.d_scores,
-                    num_vectors * size_of::<f32>(),
-                ),
-            )?;
-        }
-
+        self.submit(0, vectors, query)?;
+        self.collect(0, scores)?;
         Ok(())
     }
 }
 
 impl Drop for CudaEngine {
     fn drop(&mut self) {
-        self.free_device_buffers();
+        let _ = self.set_current();
+        self.free_slots();
         unsafe {
             if !self.module.is_null() {
                 let _ = (self.module_unload)(self.module);
@@ -395,7 +578,8 @@ impl Drop for CudaEngine {
     }
 }
 
-// The engine uniquely owns its CUDA context and device allocations. It may be
-// moved to the compute thread; `score` makes the context current there before
-// issuing work. It is intentionally not Sync.
+// The engine uniquely owns its CUDA context, streams, and allocations. It may
+// move to the compute thread, where each operation makes the context current.
+// It is intentionally not Sync, so slots cannot be used concurrently through
+// shared references.
 unsafe impl Send for CudaEngine {}

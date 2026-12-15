@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.0.3
+
+The reader, worker, and monitor can now use separate CPUs.
+The report now shows CPU use.
+CUDA now uses two work lanes.
+
+## 0.0.2
+
+Read delay is now measured for each read.
+Slow reads are easier to see.
+
+## 0.0.1
+
+Added the first file reader and CPU/GPU scoring tool.
+It also shows live I/O and GPU reports.

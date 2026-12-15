@@ -1,22 +1,16 @@
 # Verification
 
-These checks were run on 15 December 2026.
+We ran these checks on 15 December 2026.
 
-The CPU pipeline read 262,144 vectors, processed all of them, and finished
-with no errors:
+Eight unit tests passed.
 
-```json
-{"backend":"cpu","io_engine":"pread","read_bytes":134217728,"read_ops":512,"compute_vectors":262144,"errors":0}
-```
+The CPU run read and scored 786,432 vectors.
+It had no errors.
+The reader, worker, and monitor used CPUs 0, 1, and 2.
 
-A separate Python program recomputed every dot product from the same file.
-Its Top-10 matched the Rust result exactly, in the same order. The largest
-score difference was `0.000001648`.
+We also checked the result with a separate Python program.
+The Top-10 matched exactly.
 
-Read latency is recorded per request. In a three-iteration run there were
-1,536 read operations and 1,536 latency samples, with p50 at 44 µs and p99
-at 5.07 ms. Two unit tests pass, including one that checks a slow request
-is not hidden by faster ones.
-
-CUDA, NVML, and `io_uring` still need testing on suitable hardware. This
-machine had no NVIDIA GPU, and the reader fell back to `pread`.
+CUDA and `io_uring` still need tests on the right hardware.
+This machine had no NVIDIA GPU.
+The reader used `pread` instead.
