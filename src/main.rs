@@ -1,5 +1,7 @@
+mod cpu;
 mod cuda;
 
+use cpu::{AffinityMode, AffinityPlan, CpuMonitor};
 use cuda::CudaEngine;
 use io_uring::{opcode, types, IoUring};
 use nvml_wrapper::{enum_wrappers::device::TemperatureSensor, Nvml};
@@ -32,6 +34,7 @@ struct Config {
     monitor_ms: u64,
     top_k: usize,
     backend: BackendMode,
+    cpu_affinity: AffinityMode,
 }
 
 impl Default for Config {
@@ -46,6 +49,7 @@ impl Default for Config {
             monitor_ms: 500,
             top_k: 10,
             backend: BackendMode::Auto,
+            cpu_affinity: AffinityMode::Auto,
         }
     }
 }
@@ -87,11 +91,15 @@ fn parse_config() -> Result<Config, String> {
                     other => return Err(format!("unknown backend: {other}")),
                 }
             }
+            "--cpu-affinity" => {
+                config.cpu_affinity = cpu::parse_affinity(&value()?)?
+            }
             "--help" | "-h" => {
                 println!(
                     "Usage: io-gpu-monitor [--input vectors.bin] [--dim 128] \
                      [--block-kib 256] [--queue-depth 32] [--iterations 3] \
-                     [--monitor-ms 500] [--backend auto|cpu|cuda] [--top-k 10]"
+                     [--monitor-ms 500] [--backend auto|cpu|cuda] [--top-k 10] \
+                     [--cpu-affinity auto|off|io,compute,monitor]"
                 );
                 std::process::exit(0);
             }
@@ -216,9 +224,14 @@ fn spawn_monitor(
     interval: Duration,
     backend_name: String,
     io_engine: String,
+    cpu_plan: AffinityPlan,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
+        if let Err(error) = cpu::pin_current_thread(cpu_plan.monitor) {
+            eprintln!("could not pin monitor thread: {error}");
+        }
         let nvml = Nvml::init().ok();
+        let mut cpu_monitor = CpuMonitor::new(cpu_plan);
         let started = Instant::now();
         let mut previous_at = Instant::now();
         let mut previous_read_bytes = 0u64;
@@ -264,7 +277,7 @@ fn spawn_monitor(
                 "{{\"ts_ms\":{},\"elapsed_s\":{:.3},\"backend\":\"{}\",\"io_engine\":\"{}\",\
                  \"read_mib_s\":{:.2},\"read_iops\":{:.1},\"vectors_s\":{:.0},\
                  \"queued_blocks\":{},\"read_latency_ns\":{{\"p50\":{},\"p95\":{},\"p99\":{}}},\
-                 \"process_read_bytes\":{},\"process_write_bytes\":{},\"errors\":{},\"gpu\":{}}}",
+                 \"process_read_bytes\":{},\"process_write_bytes\":{},\"errors\":{},\"cpu\":{},\"gpu\":{}}}",
                 timestamp_ms,
                 started.elapsed().as_secs_f64(),
                 backend_name,
@@ -279,6 +292,7 @@ fn spawn_monitor(
                 process_read,
                 process_written,
                 metrics.errors.load(Ordering::Relaxed),
+                cpu_monitor.json(),
                 gpu_json(&nvml),
             );
             let _ = io::stdout().flush();
@@ -465,6 +479,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let query: Vec<f32> = (0..config.dim)
         .map(|i| ((i % 17) as f32 - 8.0) / 8.0)
         .collect();
+    let cpu_plan = cpu::plan_affinity(&config.cpu_affinity, cpu::allowed_cpus())
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
 
     // Decide the compute backend before starting the pipeline. In auto mode,
     // a missing GPU/driver is not fatal: the same pipeline runs on CPU.
@@ -497,14 +513,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .to_string();
 
     eprintln!(
-        "starting: vectors={} dim={} block={}KiB queue_depth={} iterations={} backend={} io={}",
+        "starting: vectors={} dim={} block={}KiB queue_depth={} iterations={} backend={} io={} cpu_io={:?} cpu_compute={:?} cpu_monitor={:?}",
         total_vectors,
         config.dim,
         config.block_kib,
         config.queue_depth,
         config.iterations,
         backend_name,
-        io_engine
+        io_engine,
+        cpu_plan.io,
+        cpu_plan.compute,
+        cpu_plan.monitor
     );
 
     let metrics = Arc::new(Metrics::default());
@@ -515,6 +534,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Duration::from_millis(config.monitor_ms.max(50)),
         backend_name.clone(),
         io_engine.clone(),
+        cpu_plan.clone(),
     );
 
     // Bounded channels provide backpressure between storage and compute.
@@ -529,7 +549,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let io_config = config.clone();
     let io_input = config.input.clone();
 
+    let io_cpu = cpu_plan.io;
     let io_thread = thread::spawn(move || -> io::Result<()> {
+        if let Err(error) = cpu::pin_current_thread(io_cpu) {
+            eprintln!("could not pin I/O thread: {error}");
+        }
         let file = File::open(&io_input)?;
 
         for iteration in 0..io_config.iterations {
@@ -609,40 +633,120 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let compute_metrics = metrics.clone();
     let compute_config = config.clone();
+    let compute_cpu = cpu_plan.compute;
     let compute_thread = thread::spawn(move || -> Result<Vec<(usize, f32)>, String> {
+        if let Err(error) = cpu::pin_current_thread(compute_cpu) {
+            eprintln!("could not pin compute thread: {error}");
+        }
+
         let mut scores = vec![0.0f32; vectors_per_block];
         let mut top: Vec<(usize, f32)> = Vec::new();
 
-        while let Ok(block) = block_rx.recv() {
-            compute_metrics
-                .queued_blocks
-                .fetch_sub(1, Ordering::Relaxed);
-
-            let vectors = &block.data[..block.valid_floats];
-            let num_vectors = vectors.len() / compute_config.dim;
-            let started = Instant::now();
-
-            if let Some(engine) = cuda_engine.as_mut() {
-                engine.score(vectors, &query, &mut scores[..num_vectors])?;
-            } else {
-                for (index, vector) in vectors.chunks_exact(compute_config.dim).enumerate() {
-                    scores[index] = dot_product(vector, &query);
-                }
-            }
-
-            compute_metrics.record_compute(num_vectors, started.elapsed());
-
+        fn update_top(
+            top: &mut Vec<(usize, f32)>,
+            block: &Block,
+            scores: &[f32],
+            config: &Config,
+        ) {
             // Keep the best candidates from the final pass. Earlier passes
-            // still exercise the full I/O + compute pipeline.
-            if block.iteration + 1 == compute_config.iterations {
-                for (index, score) in scores[..num_vectors].iter().enumerate() {
+            // still exercise the full I/O and compute pipeline.
+            if block.iteration + 1 == config.iterations {
+                for (index, score) in scores.iter().enumerate() {
                     top.push((block.first_vector + index, *score));
                 }
                 top.sort_by(|a, b| b.1.total_cmp(&a.1));
-                top.truncate(compute_config.top_k);
+                top.truncate(config.top_k);
+            }
+        }
+
+        if let Some(engine) = cuda_engine.as_mut() {
+            struct Pending {
+                slot: usize,
+                block: Block,
+                num_vectors: usize,
+                started: Instant,
             }
 
-            let _ = pool_tx.send(block.data);
+            let mut pending: Option<Pending> = None;
+            let mut next_slot = 0usize;
+
+            while let Ok(block) = block_rx.recv() {
+                compute_metrics
+                    .queued_blocks
+                    .fetch_sub(1, Ordering::Relaxed);
+                let num_vectors = block.valid_floats / compute_config.dim;
+                let started = Instant::now();
+
+                // Submit this block before collecting the previous one. The
+                // two slots use separate streams and pinned buffers, so the
+                // GPU can work on this block while the CPU handles the last.
+                engine.submit(
+                    next_slot,
+                    &block.data[..block.valid_floats],
+                    &query,
+                )?;
+                let submitted = Pending {
+                    slot: next_slot,
+                    block,
+                    num_vectors,
+                    started,
+                };
+                next_slot ^= 1;
+
+                if let Some(previous) = pending.replace(submitted) {
+                    let collected = engine
+                        .collect(previous.slot, &mut scores[..previous.num_vectors])?;
+                    debug_assert_eq!(collected, previous.num_vectors);
+                    compute_metrics
+                        .record_compute(previous.num_vectors, previous.started.elapsed());
+                    update_top(
+                        &mut top,
+                        &previous.block,
+                        &scores[..previous.num_vectors],
+                        &compute_config,
+                    );
+                    let _ = pool_tx.send(previous.block.data);
+                }
+            }
+
+            if let Some(previous) = pending.take() {
+                let collected =
+                    engine.collect(previous.slot, &mut scores[..previous.num_vectors])?;
+                debug_assert_eq!(collected, previous.num_vectors);
+                compute_metrics
+                    .record_compute(previous.num_vectors, previous.started.elapsed());
+                update_top(
+                    &mut top,
+                    &previous.block,
+                    &scores[..previous.num_vectors],
+                    &compute_config,
+                );
+                let _ = pool_tx.send(previous.block.data);
+            }
+        } else {
+            while let Ok(block) = block_rx.recv() {
+                compute_metrics
+                    .queued_blocks
+                    .fetch_sub(1, Ordering::Relaxed);
+                let num_vectors = block.valid_floats / compute_config.dim;
+                let started = Instant::now();
+
+                for (index, vector) in block.data[..block.valid_floats]
+                    .chunks_exact(compute_config.dim)
+                    .enumerate()
+                {
+                    scores[index] = dot_product(vector, &query);
+                }
+
+                compute_metrics.record_compute(num_vectors, started.elapsed());
+                update_top(
+                    &mut top,
+                    &block,
+                    &scores[..num_vectors],
+                    &compute_config,
+                );
+                let _ = pool_tx.send(block.data);
+            }
         }
 
         Ok(top)
@@ -674,7 +778,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{{\"summary\":true,\"backend\":\"{}\",\"io_engine\":\"{}\",\"read_bytes\":{},\
          \"read_ops\":{},\"compute_vectors\":{},\"errors\":{},\
-         \"read_latency_samples\":{},\"read_latency_ns\":{{\"p50\":{},\"p95\":{},\"p99\":{}}}}}",
+         \"read_latency_samples\":{},\"read_latency_ns\":{{\"p50\":{},\"p95\":{},\"p99\":{}}},\"cpu_assigned\":{{\"io\":{},\"compute\":{},\"monitor\":{}}}}}",
         backend_name,
         io_engine,
         read_bytes,
@@ -684,7 +788,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         latency_sample_count,
         read_p50,
         read_p95,
-        read_p99
+        read_p99,
+        cpu_plan.io.map_or_else(|| "null".into(), |cpu| cpu.to_string()),
+        cpu_plan
+            .compute
+            .map_or_else(|| "null".into(), |cpu| cpu.to_string()),
+        cpu_plan
+            .monitor
+            .map_or_else(|| "null".into(), |cpu| cpu.to_string())
     );
     println!("top-k: {top:?}");
 
