@@ -42,6 +42,23 @@ The order is reader, worker, then monitor.
 CUDA uses two work lanes.
 This lets the GPU work on one block while the CPU finishes the last one.
 
+## Process integrity
+
+Check all processes:
+
+```bash
+cargo run --release -- --integrity
+```
+
+Check one process:
+
+```bash
+cargo run --release -- --integrity --pid 1234
+```
+
+It prints one JSON line for each warning.
+A warning is a sign to look closer. It is not proof of an attack.
+
 ## Reports
 
 The program prints JSON lines.

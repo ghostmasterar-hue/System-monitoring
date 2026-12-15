@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.4
+
+Added a process integrity check.
+It warns about deleted programs, strange memory, tracing, and preload hooks.
+
 ## 0.0.3
 
 The reader, worker, and monitor can now use separate CPUs.

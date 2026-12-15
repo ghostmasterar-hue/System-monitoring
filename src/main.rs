@@ -1,5 +1,6 @@
 mod cpu;
 mod cuda;
+mod integrity;
 
 use cpu::{AffinityMode, AffinityPlan, CpuMonitor};
 use cuda::CudaEngine;
@@ -99,7 +100,8 @@ fn parse_config() -> Result<Config, String> {
                     "Usage: io-gpu-monitor [--input vectors.bin] [--dim 128] \
                      [--block-kib 256] [--queue-depth 32] [--iterations 3] \
                      [--monitor-ms 500] [--backend auto|cpu|cuda] [--top-k 10] \
-                     [--cpu-affinity auto|off|io,compute,monitor]"
+                     [--cpu-affinity auto|off|io,compute,monitor] \
+                     [--integrity [--pid PID]]"
                 );
                 std::process::exit(0);
             }
@@ -460,6 +462,22 @@ fn dot_product(a: &[f32], b: &[f32]) -> f32 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let raw_args: Vec<String> = env::args().skip(1).collect();
+    if raw_args.iter().any(|arg| arg == "--integrity") {
+        let mut only_pid = None;
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            if arg == "--pid" {
+                only_pid = iter.next().and_then(|value| value.parse().ok());
+                if only_pid.is_none() {
+                    return Err("--pid needs a number".into());
+                }
+            } else if arg != "--integrity" {
+                return Err(format!("unknown integrity argument: {arg}").into());
+            }
+        }
+        std::process::exit(integrity::run(only_pid));
+    }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     let file_len = ensure_input(&config)?;
