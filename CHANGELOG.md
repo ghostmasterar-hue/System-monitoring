@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.9
+
+Added a network connection guard.
+It lists listening ports and warns about public listeners.
+
 ## 0.0.8
 
 Added a file integrity check.

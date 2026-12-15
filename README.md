@@ -95,6 +95,23 @@ Check them later:
 cargo run --release -- --file-integrity check baseline.txt
 ```
 
+## Network guard
+
+List listening ports:
+
+```bash
+cargo run --release -- --network-guard
+```
+
+It warns when a port listens on all interfaces.
+Allow a known port like this:
+
+```bash
+cargo run --release -- --network-guard --allow-port 22
+```
+
+Use `--all` to also show open connections.
+
 ## Reports
 
 The program prints JSON lines.

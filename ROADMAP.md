@@ -14,7 +14,7 @@ Each tool must be easy to test.
 - Each feature gets a tag and a release.
 - After 255 small updates, add `0.1.0`.
 - A full new version adds `1.0.0`.
-- Current version: `0.0.8`.
+- Current version: `0.0.9`.
 
 ## Next tools
 
@@ -62,12 +62,8 @@ Test: a changed file must warn. A clean file must not.
 
 ### 5. Network connection guard
 
-List open network connections.
-Warn about strange listening ports.
-
-- Branch: `network-connection-guard`
-- First commit: `Add network connection guard`
-- Test: a test listener must be seen.
+Done in `0.0.9`.
+Test: a test listener must be seen. A public listener must warn.
 
 ### 6. Kernel module watch
 
