@@ -3,6 +3,7 @@ mod file_integrity;
 mod cuda;
 mod gpu_guard;
 mod integrity;
+mod network_guard;
 mod syscall_latency;
 
 use cpu::{AffinityMode, AffinityPlan, CpuMonitor};
@@ -534,6 +535,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err("--file-integrity needs init or check".into()),
         };
         std::process::exit(code);
+    }
+    if raw_args.iter().any(|arg| arg == "--network-guard") {
+        let mut allowed_ports = Vec::new();
+        let mut show_all = false;
+        let mut iter = raw_args.iter();
+        while let Some(arg) = iter.next() {
+            match arg.as_str() {
+                "--network-guard" => {}
+                "--all" => show_all = true,
+                "--allow-port" => {
+                    allowed_ports.push(
+                        iter.next()
+                            .and_then(|value| value.parse().ok())
+                            .ok_or("--allow-port needs a number")?,
+                    );
+                }
+                other => return Err(format!("unknown network guard argument: {other}").into()),
+            }
+        }
+        std::process::exit(network_guard::run(&allowed_ports, show_all));
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
