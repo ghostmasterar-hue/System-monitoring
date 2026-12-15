@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.5
+
+Added a system call latency check.
+It shows the middle value and the slow tail for each call.
+
 ## 0.0.4
 
 Added a process integrity check.

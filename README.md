@@ -59,6 +59,16 @@ cargo run --release -- --integrity --pid 1234
 It prints one JSON line for each warning.
 A warning is a sign to look closer. It is not proof of an attack.
 
+## System call latency
+
+```bash
+cargo run --release -- --syscall-latency
+```
+
+It times a few common system calls.
+The slowest calls come first.
+A 1 ms sleep is included, so the slow end is easy to check.
+
 ## Reports
 
 The program prints JSON lines.
