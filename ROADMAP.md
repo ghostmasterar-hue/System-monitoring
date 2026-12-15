@@ -1,55 +1,51 @@
 # Roadmap
 
-This repository is moving toward cybersecurity and low-level engineering.
-Each project should stay small, measurable, and honest about what was
-actually tested.
+This repository is for cybersecurity and low-level engineering.
+We will build small tools.
+Each tool must be easy to test.
 
-## Working rules
+## Rules
 
-- Branch names: at most four words.
-- Commit messages: at most four words.
-- Code and documentation: English only.
-- Documentation: short, explanatory, and written in a natural human tone.
-- Every performance or detection claim needs a repeatable test.
-- Ship feature by feature. Each feature adds `0.0.1`, with a tag and
-  release. After 255 patch increments, or when several special features
-  justify it, add `0.1.0`. A full version update adds `1.0.0`.
-- Current version: `0.0.3`, with CPU management and CUDA double buffering.
+- Branch names: four words or less.
+- Commit messages: four words or less.
+- Code and docs: English only.
+- Docs: short, simple, and human.
+- Each feature adds `0.0.1`.
+- Each feature gets a tag and a release.
+- After 255 small updates, add `0.1.0`.
+- A full new version adds `1.0.0`.
+- Current version: `0.0.3`.
 
-## Next projects
+## Next tools
 
 ### 1. Process integrity monitor
 
-Watch selected processes for unexpected executable mappings, deleted
-binaries still running, and sudden changes in open file descriptors.
-Start with `/proc`; add eBPF only when polling becomes the bottleneck.
+Watch important processes.
+Warn if a running program changes in a strange way.
 
 - Branch: `process-integrity-monitor`
 - First commit: `Add process integrity monitor`
-- Proof: a test process triggers each alert, and a clean process does not.
+- Test: a bad test process must warn. A clean process must not.
 
 ### 2. Syscall latency profiler
 
-Measure per-syscall latency distributions for a target workload, with
-p50, p95, and p99 reported separately. The point is to find tail
-latency that averages hide, especially around file and network I/O.
+Measure how long system calls take.
+Show slow calls clearly.
 
 - Branch: `syscall-latency-profiler`
 - First commit: `Add syscall latency profiler`
-- Proof: injected delays appear in p99 without moving p50 much.
+- Test: added delay must show in the slow results.
 
 ### 3. GPU workload guard
 
-Extend the current I/O and GPU monitor with checks for unexpected GPU
-processes, memory growth, and power or temperature anomalies. This is
-useful both for shared lab machines and for spotting unauthorized use.
+Watch GPU use.
+Warn about strange processes, memory growth, heat, or power use.
 
 - Branch: `gpu-workload-guard`
 - First commit: `Add gpu workload guard`
-- Proof: a synthetic workload is detected, and idle runs stay quiet.
+- Test: a test workload must be seen. An idle GPU must stay quiet.
 
 ## Order
 
-Start with the process integrity monitor. It needs no special
-hardware, it fits the repository name, and it builds the `/proc`
-foundation the other two projects can reuse.
+We will start with the process integrity monitor.
+It is simple and needs no special hardware.

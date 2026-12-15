@@ -1,51 +1,54 @@
 # io-gpu-monitor
 
-A small Rust experiment that reads vectors from storage, scores them on the
-CPU or GPU, and reports what the pipeline is doing while it runs.
+This small Rust program reads vectors from a file.
+It scores them with the CPU or GPU.
+It also shows simple live reports while it works.
 
-The reader uses `io_uring` when available and falls back to `pread`. A
-bounded queue and reusable buffers keep memory use under control. Compute
-uses a small CUDA kernel when a GPU is available, with a CPU fallback for
-machines without one.
-
-By default, the I/O, compute, and monitor threads are pinned to separate
-allowed CPUs. CUDA uses two streams with pinned host buffers, so one block
-can move through the GPU while the CPU collects the previous block.
-
-## Run it
+## Run
 
 ```bash
 cargo run --release -- --iterations 10 --backend auto
 ```
 
-If `vectors.bin` is missing, the program creates 262,144 synthetic vectors
-with 128 dimensions. To use your own raw little-endian `f32` file:
+If `vectors.bin` does not exist, the program creates test data.
+
+You can also use your own file:
 
 ```bash
 cargo run --release -- --input vectors.bin --dim 128 --backend cuda
 ```
 
-Use `--backend cpu` to force CPU scoring, or `--backend cuda` when falling
-back silently would hide a problem.
+Use `--backend cpu` to use only the CPU.
+Use `--backend cuda` to require the GPU.
 
-CPU placement can be changed when needed:
+## CPU and GPU
+
+By default, the program gives the reader, worker, and monitor separate CPUs.
+
+You can turn this off:
 
 ```bash
-# Do not pin threads.
 cargo run --release -- --cpu-affinity off
+```
 
-# Pin I/O, compute, and monitor threads in that order.
+You can also choose the CPUs yourself:
+
+```bash
 cargo run --release -- --cpu-affinity 2,4,6
 ```
 
-## What it reports
+The order is reader, worker, then monitor.
 
-The monitor prints JSON lines with read throughput, IOPS, queued blocks,
-per-request read latency percentiles, process I/O, CPU placement and use,
-load average, per-core use, and NVIDIA GPU telemetry through NVML when
-available.
+CUDA uses two work lanes.
+This lets the GPU work on one block while the CPU finishes the last one.
 
-## Current limits
+## Reports
 
-Top-k still runs on the host after CUDA scoring. See `VERIFICATION.md` for
-what has actually been tested and `CHANGELOG.md` for release notes.
+The program prints JSON lines.
+They show read speed, read delay, CPU use, and GPU use when available.
+
+## Notes
+
+The final Top-k step still runs on the CPU.
+See `VERIFICATION.md` for the tests.
+See `CHANGELOG.md` for version notes.
