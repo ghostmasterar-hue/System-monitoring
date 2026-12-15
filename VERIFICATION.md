@@ -2,7 +2,7 @@
 
 We ran these checks on 15 December 2026.
 
-Eight unit tests passed.
+Ten unit tests passed.
 
 The CPU run read and scored 786,432 vectors.
 It had no errors.
@@ -14,3 +14,6 @@ The Top-10 matched exactly.
 CUDA and `io_uring` still need tests on the right hardware.
 This machine had no NVIDIA GPU.
 The reader used `pread` instead.
+
+For process integrity, a clean `sleep` process had no warnings.
+A test process with writable executable memory and `LD_PRELOAD` set warned.
