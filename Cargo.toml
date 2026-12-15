@@ -1,0 +1,9 @@
+[package]
+name = "io-gpu-monitor"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+io-uring = "0.7.17"
+libloading = "0.9.1"
+nvml-wrapper = "0.13.0"
