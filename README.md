@@ -81,6 +81,20 @@ Only allow known process names:
 cargo run --release -- --gpu-guard --allow python3
 ```
 
+## File integrity
+
+Save hashes:
+
+```bash
+cargo run --release -- --file-integrity init baseline.txt /etc/passwd
+```
+
+Check them later:
+
+```bash
+cargo run --release -- --file-integrity check baseline.txt
+```
+
 ## Reports
 
 The program prints JSON lines.

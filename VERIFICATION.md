@@ -2,7 +2,7 @@
 
 We ran these checks on 15 December 2026.
 
-Fifteen unit tests passed.
+Seventeen unit tests passed.
 
 The CPU run read and scored 786,432 vectors.
 It had no errors.
@@ -29,3 +29,6 @@ The guard was later tested on an RTX 4070 Laptop GPU.
 Idle samples stayed quiet.
 A 99% workload warned about high use.
 NVML showed no processes, so hidden busy work now warns too.
+
+For file integrity, a clean file passed.
+After one byte changed, the check warned.

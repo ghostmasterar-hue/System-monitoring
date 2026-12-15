@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.8
+
+Added a file integrity check.
+It remembers file hashes and warns when a file changes or goes missing.
+
 ## 0.0.7
 
 The GPU guard now tries the newer process lists first.
