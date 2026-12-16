@@ -112,6 +112,23 @@ cargo run --release -- --network-guard --allow-port 22
 
 Use `--all` to also show open connections.
 
+## Kernel modules
+
+List loaded modules:
+
+```bash
+cargo run --release -- --kernel-modules
+```
+
+Save the list, then check it later:
+
+```bash
+cargo run --release -- --kernel-modules init modules.txt
+cargo run --release -- --kernel-modules check modules.txt
+```
+
+It warns when a module is added or removed.
+
 ## Reports
 
 The program prints JSON lines.

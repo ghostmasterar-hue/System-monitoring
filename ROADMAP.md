@@ -14,7 +14,7 @@ Each tool must be easy to test.
 - Each feature gets a tag and a release.
 - After 255 small updates, add `0.1.0`.
 - A full new version adds `1.0.0`.
-- Current version: `0.0.9`.
+- Current version: `0.0.10`.
 
 ## Next tools
 
@@ -67,9 +67,5 @@ Test: a test listener must be seen. A public listener must warn.
 
 ### 6. Kernel module watch
 
-List loaded kernel modules.
-Warn when the list changes.
-
-- Branch: `kernel-module-watch`
-- First commit: `Add kernel module watch`
-- Test: a changed list must warn.
+Done in `0.0.10`.
+Test: a changed list must warn.

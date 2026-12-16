@@ -3,6 +3,7 @@ mod file_integrity;
 mod cuda;
 mod gpu_guard;
 mod integrity;
+mod kernel_module;
 mod network_guard;
 mod syscall_latency;
 
@@ -555,6 +556,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         std::process::exit(network_guard::run(&allowed_ports, show_all));
+    }
+    if raw_args.first().map(|arg| arg == "--kernel-modules").unwrap_or(false) {
+        // --kernel-modules
+        // --kernel-modules init BASELINE
+        // --kernel-modules check BASELINE
+        let code = match raw_args.get(1).map(|arg| arg.as_str()) {
+            None => kernel_module::list(),
+            Some("init") => match raw_args.get(2) {
+                Some(baseline) => kernel_module::init(std::path::Path::new(baseline)),
+                None => return Err("--kernel-modules init needs a baseline file".into()),
+            },
+            Some("check") => match raw_args.get(2) {
+                Some(baseline) => kernel_module::check(std::path::Path::new(baseline)),
+                None => return Err("--kernel-modules check needs a baseline file".into()),
+            },
+            _ => return Err("--kernel-modules needs init or check".into()),
+        };
+        std::process::exit(code);
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
