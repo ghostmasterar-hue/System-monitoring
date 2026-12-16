@@ -129,6 +129,24 @@ cargo run --release -- --kernel-modules check modules.txt
 
 It warns when a module is added or removed.
 
+## Setuid files
+
+List setuid and setgid files:
+
+```bash
+cargo run --release -- --suid-watch
+```
+
+Save the list, then check it later:
+
+```bash
+cargo run --release -- --suid-watch init suid.txt
+cargo run --release -- --suid-watch check suid.txt
+```
+
+It warns when a file is added, removed, or changed.
+You can also give your own folders to scan.
+
 ## Reports
 
 The program prints JSON lines.
