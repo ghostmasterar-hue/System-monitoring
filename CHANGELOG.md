@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.12
+
+Added a persistence watch.
+It checks cron jobs, systemd units, and SSH keys for changes.
+
 ## 0.0.11
 
 Added a setuid file watch.

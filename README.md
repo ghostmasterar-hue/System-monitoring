@@ -147,6 +147,14 @@ cargo run --release -- --suid-watch check suid.txt
 It warns when a file is added, removed, or changed.
 You can also give your own folders to scan.
 
+## Persistence watch
+
+```bash
+cargo run --release -- --persistence-watch list
+cargo run --release -- --persistence-watch init baseline.txt
+cargo run --release -- --persistence-watch check baseline.txt
+```
+
 ## Reports
 
 The program prints JSON lines.
