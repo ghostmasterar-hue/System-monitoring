@@ -5,6 +5,7 @@ mod gpu_guard;
 mod integrity;
 mod kernel_module;
 mod network_guard;
+mod suid_watch;
 mod syscall_latency;
 
 use cpu::{AffinityMode, AffinityPlan, CpuMonitor};
@@ -572,6 +573,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 None => return Err("--kernel-modules check needs a baseline file".into()),
             },
             _ => return Err("--kernel-modules needs init or check".into()),
+        };
+        std::process::exit(code);
+    }
+    if raw_args.first().map(|arg| arg == "--suid-watch").unwrap_or(false) {
+        // --suid-watch [PATH...]
+        // --suid-watch init BASELINE [PATH...]
+        // --suid-watch check BASELINE [PATH...]
+        let code = match raw_args.get(1).map(|arg| arg.as_str()) {
+            Some("init") => match raw_args.get(2) {
+                Some(baseline) => suid_watch::init(std::path::Path::new(baseline), &raw_args[3..]),
+                None => return Err("--suid-watch init needs a baseline file".into()),
+            },
+            Some("check") => match raw_args.get(2) {
+                Some(baseline) => suid_watch::check(std::path::Path::new(baseline), &raw_args[3..]),
+                None => return Err("--suid-watch check needs a baseline file".into()),
+            },
+            _ => suid_watch::list(&raw_args[1..]),
         };
         std::process::exit(code);
     }

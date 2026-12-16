@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.11
+
+Added a setuid file watch.
+It lists setuid and setgid files and warns when the list changes.
+
 ## 0.0.10
 
 Added a kernel module watch.
