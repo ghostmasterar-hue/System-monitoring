@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.10
+
+Added a kernel module watch.
+It lists loaded modules and warns when the list changes.
+
 ## 0.0.9
 
 Added a network connection guard.
