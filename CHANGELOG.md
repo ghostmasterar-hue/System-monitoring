@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.14
+
+Added a disk watch.
+It warns when a disk is almost full.
+
 ## 0.0.13
 
 Added a log watch.
