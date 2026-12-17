@@ -5,6 +5,7 @@ mod gpu_guard;
 mod integrity;
 mod kernel_module;
 mod network_guard;
+mod persistence_watch;
 mod suid_watch;
 mod syscall_latency;
 
@@ -592,6 +593,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => suid_watch::list(&raw_args[1..]),
         };
         std::process::exit(code);
+    }
+    if raw_args.first().map(|arg| arg == "--persistence-watch").unwrap_or(false) {
+        // --persistence-watch list [--root DIR]
+        // --persistence-watch init|check BASELINE [--root DIR]
+        let action = raw_args.get(1).map(|arg| arg.as_str()).unwrap_or("list");
+        let mut baseline = "persistence-baseline.txt".to_string();
+        let mut root = "/".to_string();
+        let mut rest = raw_args.iter().skip(2).peekable();
+        if action != "list" {
+            if let Some(value) = rest.next() {
+                baseline = value.clone();
+            }
+        }
+        while let Some(arg) = rest.next() {
+            if arg == "--root" {
+                if let Some(value) = rest.next() {
+                    root = value.clone();
+                }
+            }
+        }
+        std::process::exit(persistence_watch::run(
+            action,
+            std::path::Path::new(&baseline),
+            std::path::Path::new(&root),
+        ));
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
