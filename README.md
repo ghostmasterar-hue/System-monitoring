@@ -155,6 +155,12 @@ cargo run --release -- --persistence-watch init baseline.txt
 cargo run --release -- --persistence-watch check baseline.txt
 ```
 
+## Log watch
+
+```bash
+cargo run --release -- --log-watch /var/log/auth.log
+```
+
 ## Reports
 
 The program prints JSON lines.
