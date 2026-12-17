@@ -6,6 +6,7 @@ mod integrity;
 mod kernel_module;
 mod network_guard;
 mod persistence_watch;
+mod log_watch;
 mod suid_watch;
 mod syscall_latency;
 
@@ -618,6 +619,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::path::Path::new(&baseline),
             std::path::Path::new(&root),
         ));
+    }
+    if raw_args.first().map(|arg| arg == "--log-watch").unwrap_or(false) {
+        let Some(path) = raw_args.get(1) else {
+            return Err("--log-watch needs a log file".into());
+        };
+        std::process::exit(log_watch::run(std::path::Path::new(path)));
     }
     let config = parse_config()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;

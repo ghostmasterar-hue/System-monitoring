@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.13
+
+Added a log watch.
+It warns about failed logins, crashes, and kernel panics.
+
 ## 0.0.12
 
 Added a persistence watch.
