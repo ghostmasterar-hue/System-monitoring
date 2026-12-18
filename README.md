@@ -167,6 +167,13 @@ cargo run --release -- --log-watch /var/log/auth.log
 cargo run --release -- --disk-watch
 ```
 
+## Security watch
+
+```bash
+cargo run --release -- --security-watch
+cargo run --release -- --security-watch /var/log/auth.log
+```
+
 ## Reports
 
 The program prints JSON lines.
