@@ -5,6 +5,7 @@ mod gpu_guard;
 mod integrity;
 mod kernel_module;
 mod network_guard;
+mod observer;
 mod persistence_watch;
 mod disk_watch;
 mod log_watch;
@@ -624,6 +625,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if raw_args.first().map(|arg| arg == "--disk-watch").unwrap_or(false) {
         std::process::exit(disk_watch::run());
+    }
+    if raw_args.first().map(|arg| arg == "--observer").unwrap_or(false) {
+        let seconds = raw_args
+            .get(1)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(5);
+        std::process::exit(observer::run(seconds));
     }
     if raw_args.first().map(|arg| arg == "--security-watch").unwrap_or(false) {
         std::process::exit(security_watch::run(

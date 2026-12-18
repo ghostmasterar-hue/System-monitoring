@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.16
+
+Added a quiet observer and a ring 0 design note.
+It watches each CPU and heat sensor for under 0.1 percent cost.
+
 ## 0.0.15
 
 Added a security watch.

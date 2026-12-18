@@ -174,6 +174,15 @@ cargo run --release -- --security-watch
 cargo run --release -- --security-watch /var/log/auth.log
 ```
 
+## Observer
+
+```bash
+cargo run --release -- --observer 5
+```
+
+It prints each CPU, its speed, heat sensors, and its own cost.
+See `RING0.md` for the design.
+
 ## Reports
 
 The program prints JSON lines.
