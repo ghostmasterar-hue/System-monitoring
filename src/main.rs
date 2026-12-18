@@ -1,4 +1,5 @@
 mod cpu;
+mod cpu_detail;
 mod file_integrity;
 mod cuda;
 mod gpu_guard;
@@ -625,6 +626,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if raw_args.first().map(|arg| arg == "--disk-watch").unwrap_or(false) {
         std::process::exit(disk_watch::run());
+    }
+    if raw_args.first().map(|arg| arg == "--cpu-detail").unwrap_or(false) {
+        let seconds = raw_args
+            .get(1)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(1);
+        std::process::exit(cpu_detail::run(seconds));
     }
     if raw_args.first().map(|arg| arg == "--observer").unwrap_or(false) {
         let seconds = raw_args

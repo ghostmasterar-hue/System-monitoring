@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.17
+
+Added CPU detail per core and a monitoring plan.
+It splits user, system, iowait, interrupts, steal, and idle.
+
 ## 0.0.16
 
 Added a quiet observer and a ring 0 design note.

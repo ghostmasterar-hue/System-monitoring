@@ -183,6 +183,14 @@ cargo run --release -- --observer 5
 It prints each CPU, its speed, heat sensors, and its own cost.
 See `RING0.md` for the design.
 
+## CPU detail
+
+```bash
+cargo run --release -- --cpu-detail 1
+```
+
+See `PLAN.md` for what is built and what comes next.
+
 ## Reports
 
 The program prints JSON lines.
