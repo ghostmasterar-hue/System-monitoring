@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.15
+
+Added a memory watch.
+It warns when free memory gets low.
+
 ## 0.0.14
 
 Added a disk watch.
