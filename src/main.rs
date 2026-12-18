@@ -8,6 +8,7 @@ mod network_guard;
 mod persistence_watch;
 mod disk_watch;
 mod log_watch;
+mod security_watch;
 mod suid_watch;
 mod syscall_latency;
 
@@ -623,6 +624,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if raw_args.first().map(|arg| arg == "--disk-watch").unwrap_or(false) {
         std::process::exit(disk_watch::run());
+    }
+    if raw_args.first().map(|arg| arg == "--security-watch").unwrap_or(false) {
+        std::process::exit(security_watch::run(
+            raw_args.get(1).map(std::path::Path::new),
+        ));
     }
     if raw_args.first().map(|arg| arg == "--log-watch").unwrap_or(false) {
         let Some(path) = raw_args.get(1) else {

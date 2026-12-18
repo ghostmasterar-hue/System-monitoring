@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.15
+
+Added a security watch.
+It looks for backdoor signs in logs, processes, files, and connections.
+
 ## 0.0.14
 
 Added a disk watch.
