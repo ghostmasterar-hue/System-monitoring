@@ -7,6 +7,7 @@ mod integrity;
 mod kernel_module;
 mod network_guard;
 mod observer;
+mod power_detail;
 mod persistence_watch;
 mod disk_watch;
 mod log_watch;
@@ -633,6 +634,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|value| value.parse().ok())
             .unwrap_or(1);
         std::process::exit(cpu_detail::run(seconds));
+    }
+    if raw_args.first().map(|arg| arg == "--power-detail").unwrap_or(false) {
+        let seconds = raw_args
+            .get(1)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(1);
+        std::process::exit(power_detail::run(seconds));
     }
     if raw_args.first().map(|arg| arg == "--observer").unwrap_or(false) {
         let seconds = raw_args

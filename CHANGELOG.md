@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.18
+
+Added power detail.
+It shows watts, voltage, and throttle counts where exposed.
+
 ## 0.0.17
 
 Added CPU detail per core and a monitoring plan.
