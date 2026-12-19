@@ -7,7 +7,9 @@ Filter and count in the kernel with eBPF where events are busy.
 ## What we have
 
 - CPU: busy share per core, assigned CPUs, load average.
+- CPU detail: user, system, iowait, irq, softirq, steal, idle per core.
 - CPU speed and heat sensors when the machine exposes them.
+- Power: watts, voltage, and throttle counts where exposed.
 - GPU: use, heat, memory, power, processes, hidden work warning.
 - Memory: total and available in reports.
 - Disk: free space per real disk, read delay per request.
@@ -19,24 +21,19 @@ Filter and count in the kernel with eBPF where events are busy.
 
 ## What is missing, in build order
 
-1. CPU detail: user, system, iowait, irq, softirq, steal, idle
-   per core. Context switches and interrupts per second.
-   Base and boost speed, C-states and P-states.
-2. Power: watts, voltage, and throttle flags where exposed.
-   These need RAPL, MSR, or hwmon and may need root.
-3. Memory detail: cache, buffers, slab, committed, swap rate,
+1. Memory detail: cache, buffers, slab, committed, swap rate,
    page faults, OOM kills, ECC errors where exposed.
-4. GPU detail: engine split, copy and video load, PCIe rate,
+2. GPU detail: engine split, copy and video load, PCIe rate,
    hotspot and memory heat, fan, power limit, throttle reason, Xid.
-5. Storage detail: read and write rate, IOPS, queue depth,
+3. Storage detail: read and write rate, IOPS, queue depth,
    await, active time, inode use, SMART and NVMe health.
-6. Network detail: RX and TX rate, drops, errors, retransmits,
+4. Network detail: RX and TX rate, drops, errors, retransmits,
    link speed, socket states, per-process traffic, Wi-Fi signal.
-7. Process detail: tree, owner, command, state, RSS, threads,
+5. Process detail: tree, owner, command, state, RSS, threads,
    open files, failed services, containers through cgroups.
-8. Board and battery: fan speed, voltages, battery health,
+6. Board and battery: fan speed, voltages, battery health,
    cycles, charge power, and time left.
-9. System events: uptime, boot time, logged-in users, clock
+7. System events: uptime, boot time, logged-in users, clock
    offset, PCIe link state, USB changes, kernel error logs.
 
 ## Honest limits

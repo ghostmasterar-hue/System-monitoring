@@ -189,6 +189,15 @@ See `RING0.md` for the design.
 cargo run --release -- --cpu-detail 1
 ```
 
+## Power detail
+
+```bash
+cargo run --release -- --power-detail 1
+```
+
+It shows watts, voltage, and throttle counts where the machine exposes them.
+Some sensors need root or other hardware. Then it says so plainly.
+
 See `PLAN.md` for what is built and what comes next.
 
 ## Reports
