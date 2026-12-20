@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.19
+
+Added memory detail.
+It shows cache, slab, committed memory, swap and fault rates, and OOM kills.
+
 ## 0.0.18
 
 Added power detail.
