@@ -12,6 +12,8 @@ Filter and count in the kernel with eBPF where events are busy.
 - Power: watts, voltage, and throttle counts where exposed.
 - GPU: use, heat, memory, power, processes, hidden work warning.
 - Memory: total and available in reports.
+- Memory detail: cache, buffers, slab, committed, swap rate,
+  page faults, OOM kills, ECC errors where exposed.
 - Disk: free space per real disk, read delay per request.
 - Network: listening ports and public listeners.
 - Processes: integrity signs, deleted programs, preload hooks.
@@ -21,19 +23,17 @@ Filter and count in the kernel with eBPF where events are busy.
 
 ## What is missing, in build order
 
-1. Memory detail: cache, buffers, slab, committed, swap rate,
-   page faults, OOM kills, ECC errors where exposed.
-2. GPU detail: engine split, copy and video load, PCIe rate,
+1. GPU detail: engine split, copy and video load, PCIe rate,
    hotspot and memory heat, fan, power limit, throttle reason, Xid.
-3. Storage detail: read and write rate, IOPS, queue depth,
+2. Storage detail: read and write rate, IOPS, queue depth,
    await, active time, inode use, SMART and NVMe health.
-4. Network detail: RX and TX rate, drops, errors, retransmits,
+3. Network detail: RX and TX rate, drops, errors, retransmits,
    link speed, socket states, per-process traffic, Wi-Fi signal.
-5. Process detail: tree, owner, command, state, RSS, threads,
+4. Process detail: tree, owner, command, state, RSS, threads,
    open files, failed services, containers through cgroups.
-6. Board and battery: fan speed, voltages, battery health,
+5. Board and battery: fan speed, voltages, battery health,
    cycles, charge power, and time left.
-7. System events: uptime, boot time, logged-in users, clock
+6. System events: uptime, boot time, logged-in users, clock
    offset, PCIe link state, USB changes, kernel error logs.
 
 ## Honest limits

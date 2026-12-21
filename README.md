@@ -198,6 +198,15 @@ cargo run --release -- --power-detail 1
 It shows watts, voltage, and throttle counts where the machine exposes them.
 Some sensors need root or other hardware. Then it says so plainly.
 
+## Memory detail
+
+```bash
+cargo run --release -- --memory-detail 1
+```
+
+It shows cache, buffers, slab, committed memory, swap and page fault
+rates, and OOM kills. ECC errors show where the machine exposes them.
+
 See `PLAN.md` for what is built and what comes next.
 
 ## Reports
